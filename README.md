@@ -47,6 +47,6 @@ Copy `main.wasm` to `engine/gcsim.wasm` and `$(go env GOROOT)/lib/wasm/wasm_exec
 
 ## Licence
 
-AGPL-3.0, because it bundles gcsim, which is AGPL-3.0 since 2026-09-19. Anyone who uses the site must be able to get its complete source, so publish this folder (or a public repo) and link it on the About page before going live.
+AGPL-3.0, because it bundles gcsim, which is AGPL-3.0 since 2026-09-19. Anyone who uses the site must be able to get its complete source, which is this repository: https://github.com/devpandya2104/teyvat-dps-lab. Live site: https://devpandya2104.github.io/teyvat-dps-lab/
 
 Genshin Impact names and art belong to HoYoverse. This is an unofficial fan tool. Team configs belong to their submitters on the KQM database.

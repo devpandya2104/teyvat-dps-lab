@@ -128,7 +128,7 @@ function about() {
     <p><b>Your changes.</b> When you edit a character, only their build lines change. The rotation script stays exactly as the submitter wrote it, so a rotation built around one weapon or constellation can behave differently with another. Check the warnings (energy, failed actions) after each run.</p>
     <p><b>Hit breakdown.</b> One representative run is replayed with full logging. Each hit shows the scaling stat, talent multiplier, damage bonus, crit, enemy resistance and defence multipliers, matching the in-game damage formula.</p>
     <h2 style="font-family:var(--display)">Source &amp; licences</h2>
-    <p>gcsim is licensed under the GNU Affero General Public License v3 (versions up to v2.47.2 under MIT). This site bundles a gcsim build and is distributed under the same AGPL-3.0 licence. The complete source of this site, including the exact gcsim version (see <code>engine/GCSIM_VERSION.txt</code>), must be offered to every user. Link your public repository here before publishing.</p>
+    <p>gcsim is licensed under the GNU Affero General Public License v3 (versions up to v2.47.2 under MIT). This site bundles a gcsim build and is distributed under the same AGPL-3.0 licence. The complete source of this site, including the exact gcsim version (see <code>engine/GCSIM_VERSION.txt</code>), is public at <a href="https://github.com/devpandya2104/teyvat-dps-lab" target="_blank" rel="noopener">github.com/devpandya2104/teyvat-dps-lab</a>.</p>
     <p class="muted">Genshin Impact, its characters, names and artwork belong to HoYoverse. This is an unofficial fan tool.</p>
   </div>`;
 }
