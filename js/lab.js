@@ -1,9 +1,11 @@
 /* Team Lab: edit a community team's builds, simulate with gcsim, read the results. */
 import { GAME } from './game-data.js';
+import { shortName } from './ui.js';
 import { $, $$, esc, icon, nameOf, elementOf, info, fmt, full, pct, ago, store, cap } from './ui.js';
 import { teamById, DB_SITE } from './db.js';
 import { engine } from './engine.js';
-import { parseTeam, buildConfig, applyGood, gcsimKeyOfGood, SUB_UNIT, SUB_ORDER, MAIN_OPTIONS, MAIN_VALUE, STAT_LABEL, STAT_SHORT, totalRolls } from './build.js';
+import { loadScan, buildRoster, applyMine } from './scan.js';
+import { parseTeam, buildConfig, SUB_UNIT, SUB_ORDER, MAIN_OPTIONS, MAIN_VALUE, STAT_LABEL, STAT_SHORT, totalRolls } from './build.js';
 
 const LEVELS = [[100, 100], [95, 100], [90, 90], [80, 90], [80, 80], [70, 80], [70, 70], [60, 70], [60, 60], [50, 60], [50, 50], [40, 50], [40, 40], [20, 40], [20, 20], [1, 20]];
 const ITERS = [100, 300, 1000];
@@ -13,8 +15,9 @@ let L = null; // lab state
 
 export function leaveLab() { if (L) { engine.cancel(); L = null; } }
 
-export async function renderLab(app, id) {
-  L = { id, sel: 0, iters: store.get('iters', 300), tab: 'hits', hitChar: -1, raw: null, running: false, result: null, sample: null, pinned: null, good: store.get('good', null) };
+export async function renderLab(app, id, mine) {
+  const scan = loadScan();
+  L = { id, sel: 0, iters: store.get('iters', 300), tab: 'hits', hitChar: -1, raw: null, running: false, result: null, sample: null, pinned: null, roster: scan ? buildRoster(scan) : null };
   const me = L;
   app.innerHTML = `<a class="back" href="javascript:history.back()">← Back</a><div class="loading" id="labload"><span class="spinner"></span><div id="labstat" class="status" style="margin-top:10px">Loading team…</div></div>`;
   const stat = (s) => { const el = $('#labstat'); if (el && s) el.textContent = s; };
@@ -35,14 +38,26 @@ export async function renderLab(app, id) {
   L.pristine = JSON.stringify(snapshotModel(L.team));
   const main = L.team.chars.findIndex((c) => c.key === (entry.chars[0]));
   L.sel = main >= 0 ? main : 0;
+  if (mine && L.roster) useMyBuilds(true);
   document.title = `${L.team.chars.map((c) => nameOf('char', c.key)).join(' · ')} · Teyvat DPS Lab`;
   draw(app);
 }
 
-const snapshotModel = (t) => ({ chars: t.chars.map((c) => ({ level: c.level, maxLevel: c.maxLevel, cons: c.cons, talents: c.talents, weapon: c.weapon, sets: c.sets, mains: c.mains, subs: c.subs })), enemy: t.enemy });
+const snapshotModel = (t) => ({ chars: t.chars.map((c) => ({ level: c.level, maxLevel: c.maxLevel, cons: c.cons, talents: c.talents, weapon: c.weapon, sets: c.sets, mains: c.mains, subs: c.subs, editable: c.editable })), enemy: t.enemy });
+const clearMine = (c) => { c.dirtyStats = false; c.forceStats = false; c.mine = false; delete c.mainsActual; };
+
+/* Swap every owned character to the scanned build. */
+function useMyBuilds(quiet) {
+  const done = [];
+  L.team.chars.forEach((c) => { const e = L.roster[c.key]; if (e) { applyMine(c, e); done.push(shortName(c.key)); } });
+  L.team.enemy = { level: 100, resist: 0.1 };
+  const missing = L.team.chars.filter((c) => !L.roster[c.key]).map((c) => nameOf('char', c.key));
+  L.mineNote = done.length ? `Using your builds for ${done.join(', ')}${missing.length ? `; ${missing.join(', ')} (not owned) keep the community build` : ''}.` : '';
+  if (!quiet) toast(L.mineNote || "You don't own anyone in this team.");
+}
 function restore(t, snap) {
   snap = JSON.parse(snap);
-  t.chars.forEach((c, i) => { Object.assign(c, JSON.parse(JSON.stringify(snap.chars[i]))); c.dirtyStats = false; });
+  t.chars.forEach((c, i) => { Object.assign(c, JSON.parse(JSON.stringify(snap.chars[i]))); clearMine(c); });
   t.enemy = snap.enemy;
 }
 const charDirty = (i) => JSON.stringify(snapshotModel(L.team).chars[i]) !== JSON.stringify(JSON.parse(L.pristine).chars[i]);
@@ -57,16 +72,17 @@ function draw(app) {
       <div><div class="lbl">Team lab</div><h1>${L.team.chars.map((c) => esc(nameOf('char', c.key))).join(' · ')}</h1>
         <div class="credit">Community config by <b>${esc(e.submitter)}</b> · ${ago(e.created)} · from the <a href="${DB_SITE}" target="_blank" rel="noopener">KQM gcsim database</a> · submitted DPS <b>${fmt(e.dps)}</b></div></div>
       <div class="row">
-        <label class="btn small ghost" title="Load a GOOD .json export (Irminsul, Inventory Kamera, Genshin Optimizer) to use your own characters">${L.good ? '✓ Scan loaded' : '⇪ Load my scan'}<input type="file" id="goodFile" accept=".json,application/json" hidden></label>
+        ${L.roster ? `<button class="btn small" id="useAll" title="Swap every character you own to your scanned build">Use my builds (${L.team.chars.filter((c) => L.roster[c.key]).length}/${L.team.chars.length})</button>` : `<a class="btn small ghost" href="#/account" title="Load your Irminsul scan to use your own characters">⇪ Load my scan</a>`}
         <button class="btn small ghost" id="resetAll" title="Undo every change">Reset team</button>
       </div>
     </div>
     ${e.description ? `<p class="muted" style="margin:-4px 0 14px;max-width:900px">${esc(e.description)}</p>` : ''}
+    ${L.mineNote ? `<p class="mine-note">✓ ${esc(L.mineNote)} Enemy set to level 100, 10% resistance. "Reset team" goes back to the community builds.</p>` : ''}
     <div class="lab">
       <div class="panel" id="editor"></div>
       <div class="res" id="results"></div>
     </div>`;
-  $('#goodFile').onchange = onGoodFile;
+  const ua = $('#useAll'); if (ua) ua.onclick = () => { useMyBuilds(false); drawEditor(); };
   $('#resetAll').onclick = () => { restore(L.team, L.pristine); L.raw = null; drawEditor(); };
   drawEditor(); drawResults();
 }
@@ -76,7 +92,7 @@ function drawEditor() {
   const ed = $('#editor'); if (!ed) return;
   const t = L.team; const c = t.chars[L.sel];
   ed.innerHTML = `
-    <div class="tabs" role="tablist">${t.chars.map((x, i) => `<button class="tab ${i === L.sel ? 'on' : ''}" data-el="${elementOf(x.key)}" data-i="${i}" role="tab">${icon('char', x.key)}${esc(nameOf('char', x.key).split(' ').pop())}${charDirty(i) ? '<span class="dirty" title="Changed"></span>' : ''}</button>`).join('')}</div>
+    <div class="tabs" role="tablist">${t.chars.map((x, i) => `<button class="tab ${i === L.sel ? 'on' : ''}" data-el="${elementOf(x.key)}" data-i="${i}" role="tab">${icon('char', x.key)}${esc(shortName(x.key))}${charDirty(i) ? '<span class="dirty" title="Changed"></span>' : ''}</button>`).join('')}</div>
     ${L.raw != null ? `<div class="ed"><p class="warn">You're editing the raw config (Config tab), so the build editor is paused.</p><button class="btn small" id="backToEd">Discard raw edits and use the editor</button></div>` : charEditor(c)}
     <div class="ed" style="border-top:1px solid var(--line);padding-top:14px">
       <div class="lbl">Enemy &amp; simulation</div>
@@ -116,13 +132,13 @@ function charEditor(c) {
   const setKeys = Object.keys(c.sets).filter((k) => c.sets[k] > 0);
   const setA = setKeys[0] || ''; const two = setKeys.length > 1 || (c.sets[setA] || 0) < 4; const setB = setKeys[1] || '';
   const setOpts = (sel) => `<option value="">None</option>` + setsList.map(([k, s]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
-  const goodChar = L.good ? L.good.characters.find((g) => gcsimKeyOfGood(g.key) === c.key || (/^(aether|lumine)/.test(c.key) && g.key === 'Traveler' + cap(c.key.replace(/^(aether|lumine)/, '')))) : null;
+  const goodChar = L.roster ? L.roster[c.key] : null;
   const subsOk = c.editable;
   const tr = subsOk ? totalRolls(c.subs) : 0;
   return `<div class="ed">
     <div class="row" style="justify-content:space-between">
       <div class="lbl">${esc(nameOf('char', c.key))} · ${cap(ci.element || '')} ${ci.weapon ? '· ' + cap(ci.weapon) : ''}</div>
-      <div class="row">${goodChar ? `<button class="btn small" id="useMine" title="Copy level, constellation, talents, weapon and artifacts from your scan">Use my ${esc(nameOf('char', c.key).split(' ').pop())}</button>` : ''}
+      <div class="row">${goodChar ? `<button class="btn small" id="useMine" title="Copy level, constellation, talents, weapon and artifacts from your scan">Use my ${esc(shortName(c.key))}</button>` : ''}
       ${charDirty(L.sel) ? '<button class="btn small ghost" id="resetChar">Reset</button>' : ''}</div>
     </div>
     <div class="grid2">
@@ -184,14 +200,13 @@ function bindCharEditor(c) {
     const mr = $('#moveRoll'); if (mr) mr.onclick = () => { critPreset(c); redraw(); };
   }
   const um = $('#useMine'); if (um) um.onclick = () => {
-    const gc = L.good.characters.find((g) => gcsimKeyOfGood(g.key) === c.key || (/^(aether|lumine)/.test(c.key) && g.key === 'Traveler' + cap(c.key.replace(/^(aether|lumine)/, ''))));
-    const err = applyGood(c, L.good, gc.key);
-    if (err) toast(err); else toast(`Loaded your ${nameOf('char', c.key)}: Lv${c.level} C${c.cons}, ${nameOf('weapon', c.weapon.name)} R${c.weapon.refine}`);
+    applyMine(c, L.roster[c.key]);
+    toast(`Loaded your ${nameOf('char', c.key)}: Lv${c.level} C${c.cons}, ${nameOf('weapon', c.weapon.name)} R${c.weapon.refine}`);
     redraw();
   };
   const rc = $('#resetChar'); if (rc) rc.onclick = () => {
     const snap = JSON.parse(L.pristine).chars[L.sel];
-    Object.assign(c, JSON.parse(JSON.stringify(snap))); c.dirtyStats = false; redraw();
+    Object.assign(c, JSON.parse(JSON.stringify(snap))); clearMine(c); redraw();
   };
 }
 
@@ -220,22 +235,6 @@ function critPreset(c) {
   const k = cand[cand.length - 1];
   c.subs[k] -= 2; c.subs.cr += 1; c.subs.cd += 1; c.dirtyStats = true;
   toast(`Moved 2 rolls from ${STAT_LABEL[k]} to crit.`);
-}
-
-function onGoodFile(e) {
-  const f = e.target.files[0]; if (!f) return;
-  const rd = new FileReader();
-  rd.onload = () => {
-    try {
-      const g = JSON.parse(rd.result);
-      if (!g.characters || !g.artifacts) throw new Error('not a GOOD export');
-      L.good = { characters: g.characters, artifacts: g.artifacts, weapons: g.weapons || [] };
-      store.set('good', L.good);
-      toast(`Scan loaded: ${g.characters.length} characters. Pick a character and press "Use my …".`);
-      draw($('#app'));
-    } catch (err) { toast('That file is not a GOOD .json export.'); }
-  };
-  rd.readAsText(f);
 }
 
 let toastT;
@@ -366,7 +365,7 @@ function hitsHtml() {
   const f2 = (x) => (x == null ? '–' : x.toFixed(2));
   return `<div class="pad" style="padding-bottom:6px"><div class="row">
       <button class="chip ${hc < 0 ? 'on' : ''}" data-hc="-1">Everyone</button>
-      ${chars.map((c, i) => `<button class="chip ${hc === i ? 'on' : ''}" data-hc="${i}">${icon('char', c.key)}${esc(nameOf('char', c.key).split(' ').pop())}</button>`).join('')}
+      ${chars.map((c, i) => `<button class="chip ${hc === i ? 'on' : ''}" data-hc="${i}">${icon('char', c.key)}${esc(shortName(c.key))}</button>`).join('')}
     </div><p class="note" style="margin:8px 0 0">One representative run (median-damage seed), every hit. Damage = Base × (1 + DMG bonus) × crit × DEF × RES × reaction. "Average" is the crit-weighted expectation.</p></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Character</th><th>Hit</th><th title="Talent multiplier × scaling stat, plus flat additions">Base</th><th title="Total DMG bonus">DMG bonus</th><th>Crit rate / DMG</th><th title="Defence multiplier">DEF ×</th><th title="Resistance multiplier">RES ×</th><th>Reaction</th><th>Average</th><th>This hit</th></tr></thead>
     <tbody>${hits.slice(0, 1500).map((h) => `<tr><td>${(h.f / 60).toFixed(2)}s</td><td>${esc(nameOf('char', chars[h.c] ? chars[h.c].key : s.chars[h.c]))}</td><td class="abil" title="${esc(h.abil)}">${esc(h.abil)}</td>
@@ -389,7 +388,7 @@ function timelineHtml() {
   const ticks = []; for (let t = 0; t <= s.end / 60; t += 5) ticks.push(t);
   return `<div class="timeline"><div class="tl" style="width:${W}px">
     <div class="dmg-strip">${Object.keys(buckets).map((b) => `<i style="left:${x(b * 30)}px;height:${(100 * buckets[b] / maxB).toFixed(1)}%" title="${(b / 2).toFixed(1)}s: ${full(buckets[b])} damage"></i>`).join('')}</div>
-    ${chars.map((c, i) => `<div class="tl-row" data-el="${elementOf(c.key)}"><div class="who">${icon('char', c.key)}${esc(nameOf('char', c.key).split(' ').pop())}</div>
+    ${chars.map((c, i) => `<div class="tl-row" data-el="${elementOf(c.key)}"><div class="who">${icon('char', c.key)}${esc(shortName(c.key))}</div>
       ${fields.filter((f) => f.c === i).map((f) => `<span class="tl-field" style="left:${x(f.s)}px;width:${Math.max(2, (f.e - f.s) / 60 * PX)}px"></span>`).join('')}
       ${acts.map((a, j) => { if (a.c !== i) return ''; const nx = acts[j + 1] ? acts[j + 1].f : a.f + 20; const w = Math.max(6, Math.min(80, (nx - a.f) / 60 * PX - 1)); const lab = ACTION_LABEL[a.a] != null ? ACTION_LABEL[a.a] : a.a;
         return `<span class="tl-ev ${esc(a.a)}" style="left:${x(a.f)}px;width:${w}px" title="${(a.f / 60).toFixed(2)}s · ${esc(a.a)}">${(a.a === 'skill' || a.a === 'burst') ? lab : ''}</span>`; }).join('')}
@@ -418,7 +417,7 @@ function compareHtml(total, cd) {
   return `<div class="pad compare">
     <div class="crow2 lbl"><span></span><span>Pinned</span><span>Now</span><span>Change</span></div>
     <div class="crow2" style="font-weight:700"><span>Team</span><span>${full(p.total)}</span><span>${full(total)}</span>${d(total, p.total)}</div>
-    ${L.team.chars.map((c, i) => { const pc = p.chars[i] || {}; const now = cd[i] ? cd[i].mean : 0; return `<div class="crow2"><span class="row" style="gap:6px">${icon('char', c.key)}${esc(nameOf('char', c.key).split(' ').pop())}</span>
+    ${L.team.chars.map((c, i) => { const pc = p.chars[i] || {}; const now = cd[i] ? cd[i].mean : 0; return `<div class="crow2"><span class="row" style="gap:6px">${icon('char', c.key)}${esc(shortName(c.key))}</span>
       <span>${full(pc.dps)}<div class="faint" style="font-size:11px">${esc(pc.label || '')}</div></span><span>${full(now)}<div class="faint" style="font-size:11px">C${c.cons} ${esc(nameOf('weapon', c.weapon.name))} R${c.weapon.refine}</div></span>${d(now, pc.dps)}</div>`; }).join('')}
     <p class="note">Differences under about 1% are within simulation noise at ${L.iters} runs.</p></div>`;
 }

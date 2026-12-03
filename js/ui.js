@@ -42,3 +42,6 @@ export const store = {
 export const ELEMENTS = ['pyro', 'hydro', 'anemo', 'electro', 'dendro', 'cryo', 'geo'];
 export const WEAPON_TYPES = ['sword', 'claymore', 'polearm', 'bow', 'catalyst'];
 export const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+/* Short display name: "Raiden", "Ayaka", "Hu Tao", "Traveler". */
+const SHORT = { raidenshogun: 'Raiden', yaemiko: 'Yae Miko', hutao: 'Hu Tao', kukishinobu: 'Kuki', yunjin: 'Yun Jin', lanyan: 'Lan Yan', yumemizukimizuki: 'Mizuki', shikanoinheizou: 'Heizou' };
+export const shortName = (k) => SHORT[k] || (/^(aether|lumine)/.test(k) ? 'Traveler' : nameOf('char', k).split(' ').pop());

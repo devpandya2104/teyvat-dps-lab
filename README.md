@@ -1,9 +1,27 @@
 # Teyvat DPS Lab
 
-A Genshin Impact team DPS calculator that runs the full [gcsim](https://github.com/genshinsim/gcsim) combat simulator in your browser.
+A Genshin Impact team builder and DPS calculator that runs the full [gcsim](https://github.com/genshinsim/gcsim) combat simulator in your browser.
+
+## Your account (start here)
+
+1. **Load your scan.** Export your account with [Irminsul](https://github.com/konkers/irminsul) (Genshin Optimizer / GOOD format) and drop the `.json` on the home page. The site has a step-by-step guide at `#/guide`.
+2. **Analyse your account.** The site finds community teams you can field, then simulates each one twice: once with your real builds and once fully built. It also tests them against three enemies. This takes about a minute.
+3. **Get your teams.** Teams are ranked by goal: best overall, low investment, Abyss pairs, single target, AoE, easiest to play, and best use of your built characters. Every team explains:
+   - who does what (roles, buffs, shred and healing read from the simulation);
+   - the reaction it relies on;
+   - energy problems;
+   - the rotation;
+   - which character's upgrades add the most DPS;
+   - swaps from your roster.
+
+   A "What I'd build next" card names the team with the biggest gain for your investment. A list shows the teams you're one character away from.
+
+The scan stays in your browser (localStorage). Only the simulator runs, and it runs locally.
+
+## Community teams
 
 1. **Pick a character.** See every community team for them from the [KQM gcsim database](https://db.kqm.gg), ranked by DPS, filterable by teammate.
-2. **Make it yours.** Open a team and change any member's level, constellation, talents, weapon, refinement, sets, main stats and substat rolls. You can also load a GOOD `.json` scan (Irminsul, Inventory Kamera, Genshin Optimizer) and press "Use my …".
+2. **Make it yours.** Open a team and change any member's level, constellation, talents, weapon, refinement, sets, main stats and substat rolls. With a scan loaded, "Use my builds" swaps in your own characters.
 3. **Simulate.** It runs hundreds of iterations across your CPU cores (300 runs take about 2 s) and shows:
    - team DPS with spread, compared with the submitted result
    - each member's damage share and DPS by element
@@ -28,12 +46,17 @@ Then open http://localhost:8790. Any static host works too (GitHub Pages, Netlif
 | Path | What |
 | --- | --- |
 | `index.html`, `css/app.css` | Shell and styles (dark and light) |
-| `js/app.js` | Router, home grid, character team list, about page |
+| `js/app.js` | Router, home page, character team list, about page |
+| `js/scan.js` | Reads a GOOD scan into a roster (builds, investment score) |
+| `js/advisor.js` | Account analysis: finds candidate teams, simulates them, works out roles, reactions, buffs, energy and upgrade gains |
+| `js/account.js` | My account page: roster, rankings by goal, team explanations |
+| `js/guide.js` | Irminsul guide |
 | `js/lab.js` | Team lab: editor, run, results tabs |
 | `js/build.js` | Parses a gcsim config into an editable model and writes it back (only edited lines change) |
 | `js/engine.js`, `engine/worker.js` | Worker pool around `engine/gcsim.wasm` |
 | `js/db.js` | KQM database API client |
 | `js/game-data.js` | Names, elements, weapon types, icons (generated) |
+| `tools/stamp.js` | Writes the cache-busting import map into `index.html`; run it before every commit |
 | `tools/build-data.js` | Regenerates `game-data.js` and icons from a gcsim checkout |
 
 ## Updating gcsim

@@ -37,3 +37,5 @@ export async function teamsFor(charKey) {
 }
 export const teamById = (id) => query({ query: { _id: id }, limit: 1 }).then((l) => l[0] || null);
 export const DB_SITE = 'https://db.kqm.gg';
+/* Any filter the API accepts ($in, $nin, $and), best DPS first. */
+export const teamsWhere = (filter, limit, skip) => query({ query: filter, sort: { 'summary.mean_dps_per_target': -1 }, limit, skip: skip || 0 });

@@ -101,18 +101,40 @@ export function buildConfig(team) {
       if (c.weapon.name !== c.origin.weapon) lines[c.weaponLine] = `${A} add weapon="${c.weapon.name}" refine=${c.weapon.refine} lvl=${c.weapon.level}/${c.weapon.maxLevel};`;
       else lines[c.weaponLine] = lines[c.weaponLine].replace(/\brefine=\d+/, `refine=${c.weapon.refine}`).replace(/\blvl=\d+\/\d+/, `lvl=${c.weapon.level}/${c.weapon.maxLevel}`);
     }
-    if (JSON.stringify(c.sets) !== c.origin.sets && c.setLines.length) {
-      c.setLines.forEach((i) => drop.add(i));
-      lines[c.setLines[0]] = Object.keys(c.sets).filter((k) => c.sets[k] > 0).map((k) => `${A} add set="${k}" count=${c.sets[k]};`).join('\n');
-      drop.delete(c.setLines[0]);
+    if (JSON.stringify(c.sets) !== c.origin.sets) {
+      const text = Object.keys(c.sets).filter((k) => c.sets[k] > 0).map((k) => `${A} add set="${k}" count=${c.sets[k]};`).join('\n');
+      if (c.setLines.length) {
+        c.setLines.forEach((i) => drop.add(i));
+        lines[c.setLines[0]] = text;
+        drop.delete(c.setLines[0]);
+      } else if (text) {
+        const at = c.weaponLine >= 0 ? c.weaponLine : c.charLine;
+        if (at >= 0) lines[at] += '\n' + text;
+      }
     }
     if (c.editable && c.dirtyStats) {
-      const mv = (slot) => { const k = c.mains[slot]; const o = c.mainOrig && c.mainOrig[slot]; return `${k}=${o && o[0] === k ? fmtNum(o[1]) : MAIN_VALUE[k]}`; };
-      lines[c.mainLine] = `${A} add stats hp=4780 atk=311 ${mv('sands')} ${mv('goblet')} ${mv('circlet')}; #main`;
-      const subLines = c.statLines.filter((s) => s.i !== c.mainLine).map((s) => s.i);
+      // a slot keeps its real (scanned) or submitted value while its main stat is unchanged
+      const mv = (slot) => {
+        const k = c.mains[slot]; const a = c.mainsActual && c.mainsActual[slot]; const o = c.mainOrig && c.mainOrig[slot];
+        return `${k}=${a && a[0] === k ? fmtNum(a[1]) : o && o[0] === k ? fmtNum(o[1]) : MAIN_VALUE[k]}`;
+      };
+      const flat = c.mainsActual ? ['flower', 'plume'].filter((s) => c.mainsActual[s]).map((s) => `${c.mainsActual[s][0]}=${fmtNum(c.mainsActual[s][1])}`).join(' ') : 'hp=4780 atk=311';
+      const mainSlots = c.mainsActual ? ['sands', 'goblet', 'circlet'].filter((s) => c.mainsActual[s] || !c.mine) : ['sands', 'goblet', 'circlet'];
+      const mainText = `${A} add stats ${[flat, ...mainSlots.map(mv)].filter(Boolean).join(' ')}; #main`;
       const body = SUB_ORDER.filter((k) => c.subs[k] > 0).map((k) => `${k}=${fmtNum(SUB_UNIT[k])}*${fmtNum(c.subs[k])}`).join(' ');
-      if (subLines.length) { subLines.forEach((i) => drop.add(i)); drop.delete(subLines[0]); lines[subLines[0]] = body ? `${A} add stats ${body};` : ''; }
-      else if (body) lines[c.mainLine] += `\n${A} add stats ${body};`;
+      const subText = body ? `${A} add stats ${body};` : '';
+      if (c.forceStats) {
+        // replace every stats line this character had (works for configs with custom stat layouts)
+        const idx = c.statLines.map((s) => s.i);
+        const text = [mainText, subText].filter(Boolean).join('\n');
+        if (idx.length) { idx.forEach((i) => drop.add(i)); drop.delete(idx[0]); lines[idx[0]] = text; }
+        else { const at = c.setLines.length ? c.setLines[c.setLines.length - 1] : c.weaponLine >= 0 ? c.weaponLine : c.charLine; lines[at] += '\n' + text; }
+      } else {
+        lines[c.mainLine] = mainText;
+        const subLines = c.statLines.filter((s) => s.i !== c.mainLine).map((s) => s.i);
+        if (subLines.length) { subLines.forEach((i) => drop.add(i)); drop.delete(subLines[0]); lines[subLines[0]] = subText; }
+        else if (subText) lines[c.mainLine] += '\n' + subText;
+      }
     }
   });
   if (team.targetLine >= 0) {
