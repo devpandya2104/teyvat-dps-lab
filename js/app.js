@@ -51,10 +51,10 @@ function home() {
         <p>Load your Irminsul scan and this works out the strongest teams <b>you can actually build</b>. Each one is simulated with your real levels, weapons and artifacts. It explains why the team works and how to play it, then tells you what to build next.</p>
         <ol class="flow"><li><b>Load scan</b><span>Irminsul export, 3-minute setup</span></li><li><b>Analyse account</b><span>about a minute, runs on your PC</span></li><li><b>Get your teams</b><span>ranked for Abyss, AoE, bosses, ease and more</span></li></ol>
       </div>
-      <div class="hero-r">${scan ? `<div class="panel welcome"><div class="lbl">Welcome back</div><h2>${nOwned} characters loaded</h2>
+      <div class="hero-r">${scan ? `<div class="panel welcome"><div class="lbl">${scan.demo ? 'Demo account loaded' : 'Welcome back'}</div><h2>${nOwned} characters loaded</h2>
           <p class="muted">Scan from ${esc(scan.source)}, loaded ${ago(scan.loadedAt)}.</p>
           <a class="btn primary big-btn" href="#/account">Open my account assistant →</a>
-          <p class="loader-help"><a href="#/guide">Re-scan with Irminsul</a> after you level or re-gear characters.</p></div>`
+          <p class="loader-help">${scan.demo ? `This is a made-up account. <a href="#/guide">Scan your own with Irminsul</a> to get your teams.` : `<a href="#/guide">Re-scan with Irminsul</a> after you level or re-gear characters.`}</p></div>`
         : scanLoaderHtml()}</div>
     </section>
     <h2 class="sec-h">${scan ? 'Every character' : 'Or explore community teams'}</h2>

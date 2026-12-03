@@ -1,5 +1,6 @@
 /* Account assistant: load scan → analyse account → personalised recommendations. */
 import { GAME } from './game-data.js';
+import { loadDemo } from './scan.js';
 import { $, $$, esc, icon, nameOf, elementOf, fmt, full, pct, ago, store, cap, shortName } from './ui.js';
 import { parseScan, saveScan, loadScan, clearScan, buildRoster, scanId, TIER_LABEL } from './scan.js';
 import { analyze, upgradeGains, teamDetails, rolesOf, reactionOf, complexityOf, needsOf, costOf, REACTIONS } from './advisor.js';
@@ -25,6 +26,7 @@ export function scanLoaderHtml(compact) {
       <textarea class="input" id="scanPaste" rows="4" placeholder='{"format":"GOOD", …}' spellcheck="false"></textarea>
       <button class="btn small" id="scanPasteGo">Load pasted scan</button></details>
     <p class="loader-help">New to Irminsul? <a href="#/guide">Follow the 3-minute setup guide →</a></p>
+    ${compact ? '' : `<div class="demo-row"><span>No scan yet?</span><button class="btn small" id="demoBtn" type="button">Try a demo account</button><span class="faint">a made-up 26-character account</span></div>`}
     <p class="err" id="scanErr" hidden></p>
   </div>`;
 }
@@ -41,6 +43,8 @@ export function bindScanLoader(onLoaded) {
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) f.text().then(take); };
+  const demo = $('#demoBtn');
+  if (demo) demo.onclick = async () => { demo.disabled = true; demo.textContent = 'Loading…'; try { onLoaded(await loadDemo()); } catch (e) { fail(e.message); demo.disabled = false; demo.textContent = 'Try a demo account'; } };
   $('#scanPasteGo').onclick = () => { const t = $('#scanPaste').value.trim(); if (t) take(t); else fail('Paste the copied export first.'); };
 }
 
@@ -76,17 +80,18 @@ function draw() {
   app.innerHTML = `<a class="back" href="#/">← Home</a>
     ${stepper(A.analysis ? 3 : A.running ? 1 : 1)}
     <div class="acc-head">
-      <div><div class="lbl">Your account</div><h1>${list.length} characters · ${tiers.built} built</h1>
+      <div><div class="lbl">${scan.demo ? 'Demo account' : 'Your account'}</div><h1>${list.length} characters · ${tiers.built} built</h1>
         <div class="credit">Scan from ${esc(scan.source)} · loaded ${ago(scan.loadedAt)} · ${scan.totals.weapons} weapons · ${scan.totals.artifacts} artifacts${skipped.length ? ` · <span title="${esc(skipped.join(', '))}">${skipped.length} not in the simulator yet</span>` : ''}</div></div>
-      <div class="row"><button class="btn small ghost" id="replace">Load a new scan</button><button class="btn small ghost" id="forget" title="Delete the scan and analysis from this browser">Remove scan</button></div>
+      <div class="row"><button class="btn small ghost" id="replace">Load a new scan</button><button class="btn small ghost" id="forget" title="Delete the scan and analysis from this browser">${scan.demo ? 'Leave demo' : 'Remove scan'}</button></div>
     </div>
+    ${scan.demo ? `<div class="demo-note"><b>You're looking at a demo.</b> This account is made up, so you can see what the assistant does. <a href="#/guide">Scan your own account with Irminsul</a> (about 3 minutes), then use <b>Load a new scan</b> above.</div>` : ''}
     <div id="replaceBox" hidden>${scanLoaderHtml(true)}</div>
     <div id="main"></div>
     <details class="panel pad roster-box" ${A.analysis ? '' : 'open'}><summary><b>Your roster</b> <span class="faint">${tiers.built} built · ${tiers.partial} partly built · ${tiers.unbuilt} unbuilt</span></summary>
       <p class="note">"Built" means level, talents, weapon and five levelled artifacts are mostly done. It's a quick heuristic from the scan; the simulations below use your exact stats.</p>
       <div class="roster">${list.map(rosterTile).join('')}</div></details>`;
   $('#replace').onclick = () => { const b = $('#replaceBox'); b.hidden = !b.hidden; if (!b.hidden) bindScanLoader(() => renderAccount(app)); };
-  $('#forget').onclick = () => { if (confirm('Remove your scan and analysis from this browser?')) { clearScan(); location.hash = '#/'; } };
+  $('#forget').onclick = () => { if (scan.demo || confirm('Remove your scan and analysis from this browser?')) { clearScan(); location.hash = '#/'; } };
   drawMain();
 }
 

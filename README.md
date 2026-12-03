@@ -16,6 +16,8 @@ A Genshin Impact team builder and DPS calculator that runs the full [gcsim](http
 
    A "What I'd build next" card names the team with the biggest gain for your investment. A list shows the teams you're one character away from.
 
+No scan yet? **Try a demo account** on the home page: a made-up 26-character account with a pre-computed analysis (`data/`, regenerate with `node tools/make-demo.mjs`).
+
 The scan stays in your browser (localStorage). Only the simulator runs, and it runs locally.
 
 ## Community teams

@@ -53,6 +53,21 @@ export function saveScan(scan) {
   store.set('analysis', null);
 }
 export const loadScan = () => store.get('scan', null);
+
+/* The made-up demo account (data/demo-account.json). Ships with a pre-computed
+ * analysis when data/demo-analysis.json exists, so the demo opens instantly. */
+export async function loadDemo() {
+  const r = await fetch('data/demo-account.json');
+  if (!r.ok) throw new Error("Couldn't load the demo account. Check your connection and try again.");
+  const scan = parseScan(await r.text());
+  scan.demo = true;
+  saveScan(scan);
+  try {
+    const a = await fetch('data/demo-analysis.json');
+    if (a.ok) { const an = await a.json(); an.scanId = scanId(scan); an.at = Date.now(); store.set('analysis', an); }
+  } catch (e) { /* the demo still works, it just analyses live */ }
+  return scan;
+}
 export function clearScan() { store.set('scan', null); store.set('analysis', null); store.set('good', null); }
 
 /* A short fingerprint so cached analyses are thrown away when the scan changes. */

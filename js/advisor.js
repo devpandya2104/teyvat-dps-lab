@@ -17,8 +17,11 @@ const isTraveler = (k) => /^(aether|lumine)/.test(k);
 // ---------- candidates ----------
 async function fetchCandidates(roster, onStep) {
   const owned = new Set(Object.keys(roster));
-  const unowned = Object.keys(GAME.chars).filter((k) => !owned.has(k));
-  // the API accepts at most 40 names per list, so "none of these" is split into chunks
+  // The API takes at most 40 names per list and about 90 per search, so "none of these" is
+  // split into chunks and capped: 5★ first (they fill the top of the DPS table), Travelers last.
+  // Teams with an unowned character outside the cap are dropped below, client-side.
+  const rank = (k) => (/^(aether|lumine)/.test(k) ? 2 : (GAME.chars[k].rarity === 5 ? 0 : 1));
+  const unowned = Object.keys(GAME.chars).filter((k) => !owned.has(k)).sort((a, b) => rank(a) - rank(b)).slice(0, 88);
   const nin = []; for (let i = 0; i < unowned.length; i += 40) nin.push({ 'summary.char_names': { $nin: unowned.slice(i, i + 40) } });
   const onlyOwned = nin.length === 0 ? {} : nin.length === 1 ? nin[0] : { $and: nin };
   const invested = Object.values(roster).filter((e) => !e.travelerCopy).sort((a, b) => b.score - a.score).slice(0, 10).map((e) => e.key);
