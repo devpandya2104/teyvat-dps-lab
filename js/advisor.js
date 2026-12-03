@@ -97,6 +97,7 @@ export async function prepare(config, mode, roster, opts = {}) {
     const m = typeof mode === 'function' ? mode(i) : mode;
     if (m === 'mine') applyMine(c, e);
     else if (m === 'farmed') applyFarmed(c, e);
+    else if (m === 'levels') { const cfgTalents = c.talents.slice(); applyMine(c, e); c.talents = cfgTalents; applyFarmed(c, e); }
   });
   let out = buildConfig(team);
   if (opts.aoe) {
@@ -190,7 +191,13 @@ export async function upgradeGains(config, roster, onProgress) {
     const p = await prepare(config, (k) => (k === i ? 'farmed' : 'mine'), roster);
     const d = digest(await engine.run(p.config, 100), order).dps;
     const want = p.team.chars[i];
-    out.push({ key: order[i], gain: d / base - 1, dps: d, target: { sets: want.sets, mains: want.mains, talents: want.talents, level: want.level, weapon: want.weapon } });
+    // split the gain: levels + talents + weapon level alone (keeping the player's artifacts) vs the artifacts
+    let levels = null;
+    if (d / base - 1 > 0.01) {
+      const q = await prepare(config, (k) => (k === i ? 'levels' : 'mine'), roster);
+      levels = digest(await engine.run(q.config, 100), order).dps / base - 1;
+    }
+    out.push({ key: order[i], gain: d / base - 1, dps: d, levels, target: { sets: want.sets, mains: want.mains, subs: Object.assign({}, want.subs), talents: want.talents, level: want.level, weapon: want.weapon } });
   }
   return { base, gains: out.sort((a, b) => b.gain - a.gain) };
 }

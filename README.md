@@ -58,6 +58,7 @@ Then open http://localhost:8790. Any static host works too (GitHub Pages, Netlif
 | `js/engine.js`, `engine/worker.js` | Worker pool around `engine/gcsim.wasm` |
 | `js/db.js` | KQM database API client |
 | `js/game-data.js` | Names, elements, weapon types, icons (generated) |
+| `tools/build-mats.mjs` | Copies talent-material costs (`data/talent-mats.json`, from gi.yatta.moe) and material icons (`assets/mat/`) from the Resin Planner |
 | `tools/stamp.js` | Writes the cache-busting import map into `index.html`; run it before every commit |
 | `tools/build-data.js` | Regenerates `game-data.js` and icons from a gcsim checkout |
 

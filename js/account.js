@@ -310,7 +310,7 @@ function detailHtml(t) {
   return `<div class="det-grid">
     <section><h4>How it plays</h4>${d ? (d.error ? `<p class="err">${esc(d.error)}</p>` : rotationHtml(t, d)) : `<p class="faint"><span class="spinner sm"></span> Replaying one run…</p>`}</section>
     <section><h4>Who does what</h4>${d && !d.error ? supportHtml(t, d) : rolesHtml(t)}</section>
-    <section><h4>What to build first</h4>${g ? (g.error ? `<p class="err">${esc(g.error)}</p>` : gainsHtml(t, g)) : g === undefined && (A.gainsRunning === t.key) ? `<p class="faint"><span class="spinner sm"></span> Testing each upgrade (5 short simulations)…</p>` : `<p class="note">Simulates fully building each member on their own, to find which upgrade adds the most team DPS.</p><button class="btn small" data-gains="${t.key}">Work out build priorities</button>`}</section>
+    <section class="full"><h4>What to build first</h4>${g ? (g.error ? `<p class="err">${esc(g.error)}</p>` : gainsHtml(t, g)) : g === undefined && (A.gainsRunning === t.key) ? `<p class="faint"><span class="spinner sm"></span> Testing each upgrade (about 8 short simulations)…</p>` : `<p class="note">Simulates fully building each member on their own, to find which upgrade adds the most team DPS.</p><button class="btn small" data-gains="${t.key}">Work out build priorities</button>`}</section>
     <section><h4>Swaps from your roster</h4>${subs.length ? `<ul class="subs-l">${subs.map((s) => `<li><b>${esc(short(s.out))}</b> → <b>${esc(short(s.in))}</b> <span class="faint">${s.mine ? `your DPS ${fmt(s.mine)} (${s.mine >= t.dps ? '+' : ''}${pct(s.mine / t.dps - 1, 0)})` : `community ${fmt(s.community)}`}</span></li>`).join('')}</ul>` : '<p class="faint">No tested swaps using characters you own.</p>'}</section>
   </div>`;
 }
@@ -341,17 +341,122 @@ function rotationHtml(t, d) {
     <p class="note">${t.cx.label} to play: about ${Math.round(t.cx.swapsPerMin)} swaps per minute. The full rotation is in the lab's Rotation tab.</p>`;
 }
 
+/* ---------- what to build first ---------- */
+let MATS = null; // talent costs + material info, loaded with the first upgrade test
+async function loadMats() {
+  if (MATS) return MATS;
+  try { const r = await fetch('data/talent-mats.json'); MATS = r.ok ? await r.json() : { chars: {}, mats: {} }; } catch (e) { MATS = { chars: {}, mats: {} }; }
+  return MATS;
+}
+const TAL = ['Normal Attack', 'Skill', 'Burst']; const TAL_S = ['NA', 'E', 'Q'];
+const SLOT_LABEL = { sands: 'Sands', goblet: 'Goblet', circlet: 'Circlet' };
+const DAY = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun' };
+const statName = (k) => STAT_LABEL[k] || k;
+const kdps = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : Math.round(n));
+const matIcon = (k) => `<img class="ic ic-mat" src="assets/mat/${encodeURIComponent(k)}.png" alt="" loading="lazy" decoding="async">`;
+const critValue = (subs) => ((subs.cr || 0) * 0.0331 * 2 + (subs.cd || 0) * 0.0662) * 100;
+
+/* Talent materials from the current levels to the target, with what the scan says you own. */
+function talentNeeds(e, tg) {
+  const costs = (MATS && MATS.chars[e.goodKey]) || null; if (!costs) return null;
+  const need = {};
+  ['auto', 'skill', 'burst'].forEach((slot, i) => {
+    for (let lv = (e.talents[i] || 1) + 1; lv <= (tg.talents[i] || 0); lv++) {
+      Object.entries((costs[slot] || {})[lv] || {}).forEach(([m, n]) => { need[m] = (need[m] || 0) + n; });
+    }
+  });
+  const inv = (A.scan.materials) || null;
+  // books craft 3 → 1, so spare lower-tier books cover higher tiers
+  const bySeries = {};
+  Object.keys(need).forEach((m) => { const mi = MATS.mats[m]; if (mi && mi.series) bySeries[mi.series] = true; });
+  const covered = {};
+  if (inv) {
+    Object.keys(bySeries).forEach((series) => {
+      let carry = 0;
+      ['teach', 'guide', 'phil'].forEach((kind) => {
+        const m = Object.keys(MATS.mats).find((x) => MATS.mats[x].series === series && MATS.mats[x].kind === kind);
+        const have = (inv[m] || 0) + carry; const n = need[m] || 0;
+        covered[m] = have >= n; carry = Math.floor(Math.max(0, have - n) / 3);
+      });
+    });
+    Object.keys(need).forEach((m) => { if (!(m in covered)) covered[m] = (inv[m] || 0) >= need[m]; });
+  }
+  const order = { teach: 0, guide: 1, phil: 2, boss: 3, crown: 4 };
+  const list = Object.entries(need).map(([m, n]) => ({ m, n, have: inv ? inv[m] || 0 : null, ok: inv ? covered[m] : null, info: MATS.mats[m] || { name: m, kind: '' } }))
+    .sort((a, b) => (order[a.info.kind] ?? 9) - (order[b.info.kind] ?? 9));
+  const book = list.find((x) => x.info.domain);
+  return { list, domain: book ? book.info.domain : null, days: book ? book.info.days : null, inv: !!inv };
+}
+
+function setLine(sets) {
+  const on = Object.entries(sets || {}).filter(([, n]) => n >= 2);
+  if (!on.length) return '<span class="faint">no set bonus</span>';
+  return on.map(([k, n]) => `<span class="gp-set">${icon('set', k)}${Math.min(4, n)}pc ${esc(nameOf('set', k))}</span>`).join(' + ');
+}
+
 function gainsHtml(t, g) {
-  return `<ol class="gains">${g.gains.map((x) => {
-    const e = A.roster[x.key] || {}; const tg = x.target; const tips = [];
-    if (e.level < tg.level) tips.push(`level ${e.level} → ${tg.level}`);
-    const tl = e.talents || []; if (tg.talents.some((v, i) => v > (tl[i] || 0))) tips.push(`talents ${tl.join('/')} → ${tg.talents.join('/')}`);
-    const sets = Object.entries(tg.sets).filter(([, n]) => n >= 2).map(([k, n]) => `${Math.min(4, n)}pc ${nameOf('set', k)}`).join(' + ');
-    if (sets) tips.push(`${sets}`);
-    if (tg.mains) tips.push(`${STAT_LABEL[tg.mains.sands] || tg.mains.sands} / ${STAT_LABEL[tg.mains.goblet] || tg.mains.goblet} / ${STAT_LABEL[tg.mains.circlet] || tg.mains.circlet}`);
-    return `<li><div class="row" style="justify-content:space-between"><span>${icon('char', x.key)} <b>${esc(short(x.key))}</b></span><b class="${x.gain > 0.01 ? 'up' : 'flat'}">${x.gain > 0.005 ? '+' + pct(x.gain, 1) : 'no gain'}</b></div>
-      ${x.gain > 0.005 ? `<div class="note">Target build: ${esc(tips.join(' · '))}</div>` : ''}</li>`;
-  }).join('')}</ol><p class="note">Each line builds only that character to the team's community standard (level 90, talents 9+, KQM-standard artifacts) and keeps everyone else as you have them.</p>`;
+  const best = Math.max(0.01, ...g.gains.map((x) => x.gain));
+  const items = g.gains.map((x, rank) => {
+    const e = A.roster[x.key] || {}; const ok = x.gain > 0.005;
+    // only suggest Normal Attack levels for characters who actually attack in this team's rotation
+    const sim = ((t.mine || {}).chars || []).find((c) => c.key === x.key);
+    const naPerMin = sim ? ['attack', 'charge', 'aim', 'plunge', 'low_plunge', 'high_plunge'].reduce((a, k) => a + ((sim.actions || {})[k] || 0), 0) / ((t.mine.duration || 60) / 60) : 99;
+    const naSkip = naPerMin < 10;
+    const tg = Object.assign({}, x.target, { talents: x.target.talents.map((v, i) => (i === 0 && naSkip ? Math.min(v, e.talents[0] || 1) : v)) });
+    if (!ok) return `<li class="gp gp-done">${icon('char', x.key)}<b>${esc(short(x.key))}</b><span class="faint">already pulls their weight here: fully building them adds nothing measurable.</span></li>`;
+    const head = `<div class="gp-head">${icon('char', x.key, 'gp-face')}
+      <div class="gp-who"><b>${esc(nameOf('char', x.key))}</b><span class="faint">C${e.cons} · Lv${e.level} · ${TIER_LABEL[e.tier] || ''}</span></div>
+      <div class="gp-gain"><b>+${pct(x.gain, 1)}</b><span class="faint">team ${kdps(g.base)} → ${kdps(x.dps)}</span><i style="width:${Math.max(4, (x.gain / best) * 100)}%"></i></div></div>`;
+    // where the gain comes from
+    let split = '';
+    if (x.levels != null) {
+      const lv = Math.max(0, Math.min(x.gain, x.levels)); const art = Math.max(0, x.gain - lv);
+      const tot = lv + art || 1;
+      split = `<div class="gp-split"><div class="gp-split-bar"><i class="lv" style="width:${(lv / tot) * 100}%"></i><i class="art" style="width:${(art / tot) * 100}%"></i></div>
+        <div class="gp-split-k"><span><i class="lv"></i>Levels &amp; talents <b>+${pct(lv, 0)}</b></span><span><i class="art"></i>Artifacts <b>+${pct(art, 0)}</b></span>
+        <span class="faint">${lv >= art ? 'Start with levels and talents: cheaper and bigger.' : 'Artifacts are the bigger gain here.'}</span></div></div>`;
+    }
+    // checklist
+    const tiles = [];
+    const lvDone = e.level >= tg.level;
+    tiles.push(`<div class="gp-t ${lvDone ? 'done' : ''}"><div class="gp-l">Level</div><div class="gp-v">${lvDone ? `✓ ${e.level}` : `${e.level} <span class="arr">→</span> <b>${tg.level}</b>`}</div></div>`);
+    tiles.push(`<div class="gp-t ${tg.talents.every((v, i) => (e.talents[i] || 0) >= v) ? 'done' : ''}"><div class="gp-l">Talents</div><div class="gp-v gp-tal">${tg.talents.map((v, i) => {
+      const cur = e.talents[i] || 1; const done = cur >= v;
+      if (i === 0 && naSkip && done) return `<span class="skip" title="Barely used in this rotation (${Math.round(naPerMin)} per minute)"><em>${TAL_S[i]}</em>${cur} · skip</span>`;
+      return `<span class="${done ? 'done' : ''}" title="${TAL[i]}"><em>${TAL_S[i]}</em>${done ? `✓ ${cur}` : `${cur}<span class="arr">→</span><b>${v}</b>`}</span>`;
+    }).join('')}</div></div>`);
+    if (e.weapon) {
+      const wDone = e.weapon.level >= 90;
+      tiles.push(`<div class="gp-t ${wDone ? 'done' : ''}"><div class="gp-l">Weapon</div><div class="gp-v gp-w">${icon('weapon', e.weapon.key)}<span><b>${esc(e.weapon.name)}</b> R${e.weapon.refine}<br>${wDone ? '✓ Lv90' : `Lv${e.weapon.level} <span class="arr">→</span> <b>90</b>`}</span></div></div>`);
+    }
+    // artifacts
+    const curSets = Object.keys(e.sets || {}).filter((k) => e.sets[k] >= 2).sort().join();
+    const tgSets = Object.keys(tg.sets || {}).filter((k) => tg.sets[k] >= 2).sort().join();
+    const setOk = curSets === tgSets || Object.keys(tg.sets || {}).every((k) => (tg.sets[k] < 2) || (e.sets || {})[k] >= Math.min(4, tg.sets[k]));
+    const mains = ['sands', 'goblet', 'circlet'].map((slot) => {
+      const want = (tg.mains || {})[slot]; const have = ((e.mains || {})[slot] || [])[0];
+      if (!want) return '';
+      const okm = have === want;
+      return `<span class="gp-main ${okm ? 'ok' : 'no'}"><em>${SLOT_LABEL[slot]}</em>${okm ? `✓ ${esc(statName(want))}` : `${have ? `<s>${esc(statName(have))}</s> ` : '<s>none</s> '}<b>${esc(statName(want))}</b>`}</span>`;
+    }).join('');
+    const cvNow = e.cv || 0; const cvWant = tg.subs ? critValue(tg.subs) : 0;
+    tiles.push(`<div class="gp-t wide ${setOk ? '' : ''}"><div class="gp-l">Artifacts <span class="faint">(${e.pieces || 0}/5 equipped)</span></div>
+      <div class="gp-v gp-art"><div class="gp-sets"><span class="gp-tag">${setOk ? '✓ Set' : 'Now'}</span>${setLine(e.sets)}</div>
+      ${setOk ? '' : `<div class="gp-sets"><span class="gp-tag want">Farm</span>${setLine(tg.sets)}</div>`}
+      <div class="gp-mains">${mains}</div>
+      ${cvWant ? `<div class="gp-cv"><span>Crit Value</span><div class="gp-cvbar"><i style="width:${Math.min(100, (cvNow / Math.max(cvWant, cvNow, 1)) * 100)}%"></i><u style="left:${Math.min(100, (cvWant / Math.max(cvWant, cvNow, 1)) * 100)}%"></u></div><b>${Math.round(cvNow)}</b><span class="faint">of ~${Math.round(cvWant)} target</span></div>` : ''}</div></div>`);
+    // materials
+    const mats = talentNeeds(e, tg);
+    let matsHtml = '';
+    if (mats && mats.list.length) {
+      matsHtml = `<div class="gp-mats"><div class="gp-l">Talent materials${mats.inv ? '' : ' <span class="faint">(load your scan again to see what you already own)</span>'}</div>
+        <div class="gp-matlist">${mats.list.map((x) => `<span class="gp-mat ${x.ok === true ? 'ok' : x.ok === false ? 'no' : ''}" title="${esc(x.info.name)}">${matIcon(x.m)}<b>×${x.n}</b>${x.have != null ? `<small>${x.ok ? '✓' : 'have ' + x.have}</small>` : ''}</span>`).join('')}</div>
+        ${mats.domain ? `<div class="faint gp-dom">Books: <b>${esc(mats.domain)}</b> on ${mats.days.map((d) => DAY[d] || d).join(' / ')} · weekly boss and Crown as shown · plus enemy drops and Mora</div>` : ''}</div>`;
+    }
+    return `<li class="gp ${rank === 0 ? 'gp-top' : ''}"><span class="gp-rank">${rank + 1}</span>${head}${split}<div class="gp-grid">${tiles.join('')}</div>${matsHtml}</li>`;
+  });
+  return `<ol class="gplist">${items.join('')}</ol>
+    <p class="note">Each card builds only that character to the team's community standard (level 90, the config's talents up to 9, its KQM-standard artifacts) and keeps everyone else as you have them. "Levels &amp; talents" keeps your current artifacts.</p>`;
 }
 
 function substitutions(t) {
@@ -378,7 +483,7 @@ async function loadDetails(t, auto) {
 }
 async function runGains(t) {
   const me = A; A.gainsRunning = t.key; refreshCard(t);
-  try { const e = await teamById(t.configId); A.gains[t.key] = await upgradeGains(e.config, A.roster); }
+  try { const e = await teamById(t.configId); const [gains] = await Promise.all([upgradeGains(e.config, A.roster), loadMats()]); A.gains[t.key] = gains; }
   catch (err) { A.gains[t.key] = { error: err.message === 'cancelled' ? 'Cancelled.' : 'Could not test upgrades: ' + err.message }; }
   if (me !== A) return; A.gainsRunning = null; refreshCard(t);
 }

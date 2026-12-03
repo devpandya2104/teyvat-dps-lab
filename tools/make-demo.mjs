@@ -87,7 +87,14 @@ for (let i = 0; i < 40; i++) {
 }
 
 if (bad.length) { console.error('Unknown keys: ' + bad.join(', ')); process.exit(1); }
-const out = { format: 'GOOD', version: 2, source: 'Demo account', characters, weapons, artifacts };
+// a believable material bag: some talent books and weekly-boss drops for the roster's characters
+const TM = JSON.parse(fs.readFileSync(path.join(root, 'data/talent-mats.json'), 'utf8'));
+const materials = {};
+characters.forEach((c) => Object.values(TM.chars[c.key] || {}).forEach((lv) => Object.values(lv).forEach((cost) => Object.keys(cost).forEach((m) => {
+  if (m in materials) return; const kind = (TM.mats[m] || {}).kind;
+  materials[m] = kind === 'teach' ? 10 + Math.floor(rnd() * 30) : kind === 'guide' ? 5 + Math.floor(rnd() * 30) : kind === 'phil' ? Math.floor(rnd() * 14) : kind === 'boss' ? Math.floor(rnd() * 6) : 1;
+}))));
+const out = { format: 'GOOD', version: 2, source: 'Demo account', characters, weapons, artifacts, materials };
 fs.mkdirSync(path.join(root, 'data'), { recursive: true });
 fs.writeFileSync(path.join(root, 'data/demo-account.json'), JSON.stringify(out));
 console.log(`demo: ${characters.length} characters, ${weapons.length} weapons, ${artifacts.length} artifacts`);

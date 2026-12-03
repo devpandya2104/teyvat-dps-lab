@@ -43,6 +43,7 @@ export function parseScan(text) {
   return {
     source: g.source || 'Unknown', version: g.version || 0, loadedAt: Date.now(),
     characters: g.characters, weapons: g.weapons || [], artifacts: (g.artifacts || []).filter((a) => a.location),
+    materials: g.materials && typeof g.materials === 'object' ? g.materials : null,
     totals: { weapons: (g.weapons || []).length, artifacts: (g.artifacts || []).length },
   };
 }
@@ -140,7 +141,8 @@ export function applyMine(c, e) {
 export function applyFarmed(c, e) {
   c.cons = e.cons;
   c.level = Math.max(90, e.level); c.maxLevel = Math.max(90, e.maxLevel);
-  c.talents = e.talents.map((t) => Math.max(t, 9));
+  // talents to 9, except ones the community config itself leaves low (e.g. a support's normal attack)
+  c.talents = e.talents.map((t, i) => Math.max(t, Math.min(9, (c.talents && c.talents[i]) || 9)));
   if (e.weapon && e.weapon.known) c.weapon = { name: e.weapon.key, refine: e.weapon.refine, level: 90, maxLevel: 90 };
 }
 
