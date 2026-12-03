@@ -1,0 +1,52 @@
+# Teyvat DPS Lab
+
+A Genshin Impact team DPS calculator that runs the full [gcsim](https://github.com/genshinsim/gcsim) combat simulator in your browser.
+
+1. **Pick a character.** See every community team for them from the [KQM gcsim database](https://db.kqm.gg), ranked by DPS, filterable by teammate.
+2. **Make it yours.** Open a team and change any member's level, constellation, talents, weapon, refinement, sets, main stats and substat rolls. You can also load a GOOD `.json` scan (Irminsul, Inventory Kamera, Genshin Optimizer) and press "Use my …".
+3. **Simulate.** It runs hundreds of iterations across your CPU cores (300 runs take about 2 s) and shows:
+   - team DPS with spread, compared with the submitted result
+   - each member's damage share and DPS by element
+   - a hit-by-hit breakdown of one median run (base, DMG bonus, crit, DEF and RES multipliers, reaction)
+   - the rotation timeline, damage per source, and energy or failed-action warnings
+   - pin-and-compare between builds, and the generated gcsim config, which you can edit as raw text
+
+No server or account is needed. Builds never leave the device.
+
+## Run it
+
+It needs a plain HTTP server, because `file://` can't load WebAssembly or workers:
+
+```powershell
+python -m http.server 8790 --directory "C:\Users\devp\OneDrive\Documents\Genshin DPS Calc"
+```
+
+Then open http://localhost:8790. Any static host works too (GitHub Pages, Netlify, Cloudflare Pages). Serve `.wasm` as `application/wasm` and enable gzip or brotli, which shrinks the 45 MB engine to about 10 MB.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `index.html`, `css/app.css` | Shell and styles (dark and light) |
+| `js/app.js` | Router, home grid, character team list, about page |
+| `js/lab.js` | Team lab: editor, run, results tabs |
+| `js/build.js` | Parses a gcsim config into an editable model and writes it back (only edited lines change) |
+| `js/engine.js`, `engine/worker.js` | Worker pool around `engine/gcsim.wasm` |
+| `js/db.js` | KQM database API client |
+| `js/game-data.js` | Names, elements, weapon types, icons (generated) |
+| `tools/build-data.js` | Regenerates `game-data.js` and icons from a gcsim checkout |
+
+## Updating gcsim
+
+```powershell
+cd <gcsim>\cmd\wasm
+$env:GOOS="js"; $env:GOARCH="wasm"; go build -trimpath -o main.wasm .
+```
+
+Copy `main.wasm` to `engine/gcsim.wasm` and `$(go env GOROOT)/lib/wasm/wasm_exec.js` to `engine/`. Put the commit hash in `engine/GCSIM_VERSION.txt`, then run `node tools/build-data.js <gcsim> <icons>` for new characters.
+
+## Licence
+
+AGPL-3.0, because it bundles gcsim, which is AGPL-3.0 since 2026-09-19. Anyone who uses the site must be able to get its complete source, so publish this folder (or a public repo) and link it on the About page before going live.
+
+Genshin Impact names and art belong to HoYoverse. This is an unofficial fan tool. Team configs belong to their submitters on the KQM database.
